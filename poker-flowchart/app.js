@@ -218,34 +218,75 @@
   }
 
   /* ---------------- Pan / zoom / click ---------------- */
+  const clampK = (k) => Math.max(0.08, Math.min(2.5, k));
+  function zoomAt(mx, my, factor) {
+    const k = clampK(view.k * factor);
+    view.x = mx - (mx - view.x) * (k / view.k);
+    view.y = my - (my - view.y) * (k / view.k);
+    view.k = k;
+    applyView();
+  }
+  function zoomCenter(factor) {
+    const r = $('viewport').getBoundingClientRect();
+    zoomAt(r.width / 2, r.height / 2, factor);
+  }
   (function setupViewport() {
     const vp = $('viewport');
-    let drag = null;
+    // Pointer-based pan (mouse or one finger) and pinch-zoom (two fingers).
+    const pts = new Map();
+    let drag = null, pinch = null, moved = false;
     vp.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.node') || e.target.closest('.legend')) return;
-      drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
-      vp.setPointerCapture(e.pointerId);
-      vp.classList.add('dragging');
+      if (e.target.closest('.legend') || e.target.closest('.zoombar')) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1) {
+        moved = false;
+        drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+      } else if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: view.k, vx: view.x, vy: view.y,
+          mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+        drag = null;
+      }
     });
     vp.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      view.x = drag.vx + e.clientX - drag.x;
-      view.y = drag.vy + e.clientY - drag.y;
-      applyView();
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pts.size >= 2) {
+        const [a, b] = [...pts.values()];
+        const r = vp.getBoundingClientRect();
+        const k = clampK(pinch.k * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d);
+        const cx = pinch.mx - r.left, cy = pinch.my - r.top;
+        const nx = (a.x + b.x) / 2 - r.left, ny = (a.y + b.y) / 2 - r.top;
+        view.x = nx - (cx - pinch.vx) * (k / pinch.k);
+        view.y = ny - (cy - pinch.vy) * (k / pinch.k);
+        view.k = k;
+        moved = true;
+        applyView();
+      } else if (drag) {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!moved && Math.hypot(dx, dy) < 6) return;
+        if (!moved) { moved = true; vp.setPointerCapture(e.pointerId); vp.classList.add('dragging'); }
+        view.x = drag.vx + dx;
+        view.y = drag.vy + dy;
+        applyView();
+      }
     });
-    const end = () => { drag = null; vp.classList.remove('dragging'); };
+    const end = (e) => {
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
+      if (pts.size === 0) { drag = null; vp.classList.remove('dragging'); }
+    };
     vp.addEventListener('pointerup', end);
     vp.addEventListener('pointercancel', end);
+    // A drag that ends over a node must not count as a click on it.
+    vp.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); moved = false; } }, true);
     vp.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = vp.getBoundingClientRect();
-      const mx = e.clientX - r.left, my = e.clientY - r.top;
-      const k = Math.max(0.15, Math.min(2.5, view.k * Math.exp(-e.deltaY * 0.0015)));
-      view.x = mx - (mx - view.x) * (k / view.k);
-      view.y = my - (my - view.y) * (k / view.k);
-      view.k = k;
-      applyView();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
     }, { passive: false });
+    $('zoom-in').addEventListener('click', () => zoomCenter(1.25));
+    $('zoom-out').addEventListener('click', () => zoomCenter(0.8));
 
     $('nodes').addEventListener('click', (e) => {
       const t = e.target.closest('[data-toggle]');
@@ -269,6 +310,25 @@
       if (card && mode === 'edit') { $('f-title').focus(); $('f-title').select(); }
     });
   })();
+
+  /* ---------------- In-page dialogs (window.confirm is not available everywhere) ---------------- */
+  function openModal(id) { $(id).hidden = false; }
+  function closeModal(id) { $(id).hidden = true; }
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
+  let confirmAction = null;
+  function askConfirm(message, okLabel, action) {
+    $('confirm-msg').textContent = message;
+    $('confirm-ok').textContent = okLabel;
+    confirmAction = action;
+    openModal('modal-confirm');
+    $('confirm-ok').focus();
+  }
+  $('confirm-ok').addEventListener('click', () => {
+    closeModal('modal-confirm');
+    const fn = confirmAction;
+    confirmAction = null;
+    if (fn) fn();
+  });
 
   /* ---------------- Edit panel ---------------- */
   function fillSelect(sel, entries, value) {
@@ -370,14 +430,15 @@
   $('btn-delete').addEventListener('click', () => {
     const n = node(selectedId);
     const count = countDesc(selectedId);
-    if (count && !confirm(`Delete "${n.title}" and its ${count} descendant node(s)?`)) return;
-    mutate(() => {
+    const doDelete = () => mutate(() => {
       const parent = node(n.parent);
       parent.children = parent.children.filter((c) => c !== n.id);
       deleteSubtree(n.id);
       selectedId = parent.id;
       play.path = play.path.filter((id) => chart.nodes[id]);
     });
+    if (count) askConfirm(`Delete "${n.title}" and the ${count} node(s) under it? You can undo this.`, 'Delete', doDelete);
+    else doDelete();
   });
   function moveSibling(delta) {
     mutate(() => {
@@ -570,35 +631,41 @@
     Object.values(chart.nodes).forEach((n) => { n.collapsed = n.id !== chart.rootId && n.children.length > 0; });
     setTimeout(fit);
   }));
-  $('btn-export').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(chart, null, 2)], { type: 'application/json' });
-    const a = el('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'poker-flowchart.json';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  // Share: copy/paste the chart as text, or load it from a file.
+  $('btn-share').addEventListener('click', () => {
+    $('share-out').value = JSON.stringify(chart);
+    $('share-in').value = '';
+    $('share-status').textContent = '';
+    openModal('modal-share');
   });
+  $('share-copy').addEventListener('click', () => {
+    const ta = $('share-out');
+    const done = () => { $('share-status').textContent = 'Copied. Paste it into a message or note to keep it.'; };
+    const fallback = () => { ta.focus(); ta.select(); $('share-status').textContent = 'Text selected. Use your device\'s Copy.'; };
+    try { navigator.clipboard.writeText(ta.value).then(done, fallback); } catch (e) { fallback(); }
+  });
+  function loadChartText(txt) {
+    let c;
+    try { c = JSON.parse(txt); } catch (err) { $('share-status').textContent = 'That text is not a saved chart. Paste the whole thing, starting with {.'; return; }
+    if (!validChart(c)) { $('share-status').textContent = 'That text is not a poker flowchart.'; return; }
+    mutate(() => { chart = c; selectedId = c.rootId; play.path = [c.rootId]; });
+    closeModal('modal-share');
+    setTimeout(fit);
+  }
+  $('share-load').addEventListener('click', () => loadChartText($('share-in').value.trim()));
   $('file-import').addEventListener('change', (e) => {
     const f = e.target.files[0];
-    if (!f) return;
-    f.text().then((txt) => {
-      let c;
-      try { c = JSON.parse(txt); } catch (err) { alert('That file is not valid JSON.'); return; }
-      if (!validChart(c)) { alert('That file is not a poker flowchart export.'); return; }
-      mutate(() => { chart = c; selectedId = c.rootId; play.path = [c.rootId]; });
-      setTimeout(fit);
-    });
+    if (f) f.text().then(loadChartText);
     e.target.value = '';
   });
-  $('btn-reset').addEventListener('click', () => {
-    if (!confirm('Replace the current chart with the sample chart? (You can Undo.)')) return;
-    mutate(() => { chart = P.sampleChart(); selectedId = chart.rootId; play.path = [chart.rootId]; });
-    setTimeout(fit);
-  });
+  $('btn-reset').addEventListener('click', () => askConfirm(
+    'Replace the current chart with the sample chart? You can undo this.', 'Replace',
+    () => { mutate(() => { chart = P.sampleChart(); selectedId = chart.rootId; play.path = [chart.rootId]; }); setTimeout(fit); }));
 
   document.addEventListener('keydown', (e) => {
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); }
+    if (e.key === 'Escape') document.querySelectorAll('.modal').forEach((m) => { m.hidden = true; });
   });
   window.addEventListener('resize', applyView);
 
@@ -613,8 +680,10 @@
   syncCardPicker();
   render();
   // Start zoomed in on the top of the tree; "Fit" shows the whole chart.
-  view.k = 0.8;
+  view.k = $('viewport').clientWidth < 600 ? 0.5 : 0.8;
   centerOn(chart.rootId);
+  view.y = 40;
+  applyView();
 
   // exposed for debugging / tests
   window.__flowchart = { get chart() { return chart; } };

@@ -8,7 +8,7 @@ No install or build step: open `index.html` in a browser.
 
 ## Features
 
-- **Flowchart view**: drag to pan, scroll to zoom, `Fit` to see the whole tree,
+- **Flowchart view**: drag to pan, scroll or pinch to zoom (or the +/− buttons), `Fit` to see the whole tree,
   `−`/`+` on a node to collapse or expand its branch.
 - **Edit mode** (click any node):
   - change title, node type (situation / decision / action / note), recommended play and notes
@@ -20,7 +20,7 @@ No install or build step: open `index.html` in a browser.
 - **Play a hand**: set hero position, villain type and hole cards (type `Ah Kd` or click the
   card picker). The app highlights the branch that matches; click through it step by step or
   press **Auto-follow**.
-- Saved automatically in the browser (localStorage). **Export** / **Import** as JSON to share
+- Saved automatically in the browser (localStorage). **Save / Share** copies the chart as text (or loads pasted text / a file) to share
   charts between people or computers.
 
 ## Hand-range syntax (for hole-card conditions)
