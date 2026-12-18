@@ -67,20 +67,24 @@ export function copyText(text, fallbackTextarea) {
   } catch (e) { fallback(); }
 }
 
-/** Use the phone's share sheet when there is one. Returns false if sharing isn't available. */
-export function shareText(title, text, filename) {
+/**
+ * Use the phone's share sheet when there is one. Returns false if sharing isn't available;
+ * calls onFail if the share sheet refuses (some embedded pages block it), but not if the user cancels.
+ */
+export function shareText(title, text, filename, onFail) {
   if (window.AndroidBridge && window.AndroidBridge.shareText) {
     window.AndroidBridge.shareText(title, text);
     return true;
   }
+  const failed = (e) => { if (!(e && e.name === 'AbortError') && onFail) onFail(); };
   try {
     const file = new File([text], filename, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ title, files: [file] }).catch(() => {});
+      navigator.share({ title, files: [file] }).catch(failed);
       return true;
     }
     if (navigator.share) {
-      navigator.share({ title, text }).catch(() => {});
+      navigator.share({ title, text }).catch(failed);
       return true;
     }
   } catch (e) { /* fall through */ }

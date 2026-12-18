@@ -100,12 +100,14 @@ export function initLibrary() {
   $('menu-share').addEventListener('click', openShare);
   $('share-copy').addEventListener('click', () => copyText($('share-out').value, $('share-out')));
   $('share-send').addEventListener('click', () => {
-    if (!shareText(app.chart.name, $('share-out').value, fileName(app.chart.name))) copyText($('share-out').value, $('share-out'));
+    const copy = () => copyText($('share-out').value, $('share-out'));
+    if (!shareText(app.chart.name, $('share-out').value, fileName(app.chart.name), copy)) copy();
   });
   $('share-backup').addEventListener('click', () => {
     const backup = JSON.stringify({ app: 'poker-flowchart', version: 2, charts: app.state.charts, hands: app.state.hands });
     $('share-out').value = backup;
-    if (!shareText('Poker Flowchart backup', backup, 'poker-flowchart-backup.json')) copyText(backup, $('share-out'));
+    const copy = () => copyText(backup, $('share-out'));
+    if (!shareText('Poker Flowchart backup', backup, 'poker-flowchart-backup.json', copy)) copy();
   });
   const load = (text) => {
     try {
