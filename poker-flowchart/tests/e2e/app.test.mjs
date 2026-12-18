@@ -510,3 +510,28 @@ test('single-file build works when opened straight from a file', async () => {
   assert.match(await page.textContent('#p-facts'), /QQ/);
   await done();
 });
+
+test('inside the Android app: native share/copy bridge, back button, no service worker', async () => {
+  const { page, done } = await open(devices['Pixel 7'], {
+    init: `window.__calls = []; window.AndroidBridge = {
+      shareText: (t, x) => window.__calls.push(['share', t, x.length]),
+      copyText: (x) => window.__calls.push(['copy', x.length]) };`,
+  });
+  await page.click('#btn-menu');
+  await page.click('#menu-share');
+  await page.click('#share-send');
+  await page.click('#share-copy');
+  const calls = await page.evaluate(() => window.__calls);
+  assert.equal(calls[0][0], 'share');
+  assert.equal(calls[0][1], 'Preflop 6-max (100bb)');
+  assert.ok(calls[0][2] > 1000);
+  assert.equal(calls[1][0], 'copy');
+  // what MainActivity.onBackPressed runs
+  const back = "(window.__handleBack && window.__handleBack()) ? 'yes' : 'no'";
+  assert.equal(await page.evaluate(back), 'yes');
+  assert.ok(await page.isHidden('#modal-share'));
+  assert.equal(await page.evaluate(back), 'no');
+  assert.equal(await page.evaluate(() => navigator.serviceWorker.getRegistrations().then((r) => r.length)), 0);
+  assert.ok(await page.isHidden('#menu-install'));
+  await done();
+});
