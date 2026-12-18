@@ -87,6 +87,13 @@ function initInstall() {
   if (ios && !isStandalone) $('menu-install').hidden = false;
   window.addEventListener('appinstalled', () => toast('Installed. Open it from your home screen.'));
 
+  // Offer the APK on Android phones when it's hosted next to the web app.
+  if (/android/i.test(navigator.userAgent) && !window.AndroidBridge && /^https?:$/.test(location.protocol)) {
+    fetch('poker-flowchart.apk', { method: 'HEAD' })
+      .then((r) => { if (r.ok) $('menu-apk').hidden = false; })
+      .catch(() => {});
+  }
+
   const canSW = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
   if (canSW && !window.AndroidBridge) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

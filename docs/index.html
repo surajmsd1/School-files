@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Poker Flowchart</title>
+  <meta name="description" content="Build and play through your own poker decision trees. Works offline.">
+  <meta name="theme-color" content="#18221d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Poker Chart">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <button id="chart-name" class="chart-name" type="button" title="Your charts">Chart</button>
+    <div class="toolbar">
+      <button id="btn-undo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo">↶<span class="lbl"> Undo</span></button>
+      <button id="btn-search" type="button" title="Find a node (Ctrl+F)" aria-label="Search">⌕<span class="lbl"> Find</span></button>
+      <button id="btn-fit" type="button" title="Show the whole chart" aria-label="Fit chart">⤢<span class="lbl"> Fit</span></button>
+      <div class="menu-wrap">
+        <button id="btn-menu" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More">☰<span class="lbl"> More</span></button>
+        <div id="menu" class="menu" hidden>
+          <button id="menu-charts" type="button">My charts…</button>
+          <button id="menu-share" type="button">Save / share…</button>
+          <button id="menu-expand" type="button">Expand all</button>
+          <button id="menu-collapse" type="button">Collapse all</button>
+          <button id="menu-install" type="button" hidden>Install app…</button>
+          <a id="menu-apk" class="menu-link" href="poker-flowchart.apk" download hidden>Get the Android app (APK)</a>
+          <button id="menu-help" type="button">Help</button>
+          <button id="menu-reset" type="button" class="danger">Reset to sample…</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section id="viewport" class="viewport" aria-label="Flowchart">
+      <div id="canvas" class="canvas">
+        <svg id="edges" class="edges" aria-hidden="true"></svg>
+        <div id="nodes"></div>
+      </div>
+      <div id="searchbar" class="searchbar overlay" hidden>
+        <input id="search-input" type="search" placeholder="Find a node…" aria-label="Find a node" autocomplete="off">
+        <span id="search-count" class="muted small"></span>
+        <button id="search-prev" type="button" aria-label="Previous match">↑</button>
+        <button id="search-next" type="button" aria-label="Next match">↓</button>
+        <button id="search-close" type="button" aria-label="Close search">✕</button>
+      </div>
+      <div class="zoombar overlay">
+        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+        <span id="zoom-level" class="zoom-level">100%</span>
+        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+      </div>
+      <div class="legend overlay">
+        <span><i class="sw k-situation"></i>Situation</span>
+        <span><i class="sw k-decision"></i>Decision</span>
+        <span><i class="sw k-action"></i>Action</span>
+        <span><i class="sw k-note"></i>Note</span>
+        <span class="hint">Drag to move · scroll or pinch to zoom · tap a node</span>
+      </div>
+      <button id="jump-edit" class="jump overlay" type="button" hidden>Edit this node ↓</button>
+    </section>
+
+    <aside class="sidebar">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="edit" role="tab" type="button">Edit</button>
+        <button class="tab" data-tab="play" role="tab" type="button">Play</button>
+        <button class="tab" data-tab="practice" role="tab" type="button">Practice</button>
+        <button class="tab" data-tab="hands" role="tab" type="button">Hands</button>
+      </nav>
+
+      <!-- EDIT -->
+      <div id="tab-edit" class="tabpanel">
+        <p id="edit-crumbs" class="crumbs"></p>
+        <form id="edit-form" onsubmit="return false">
+          <label>Title
+            <input id="f-title" type="text" maxlength="120">
+          </label>
+          <div class="row2">
+            <label>Node type
+              <select id="f-kind"></select>
+            </label>
+          </div>
+
+          <fieldset id="cond-fieldset">
+            <legend>How you get here</legend>
+            <label>Branch on
+              <select id="f-cond-type"></select>
+            </label>
+            <div id="f-cond-value-wrap">
+              <label>Value
+                <input id="f-cond-value" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+              </label>
+              <button id="btn-grid" type="button" class="primary block">Edit hands in grid…</button>
+              <div id="cond-chips" class="chips-row"></div>
+              <small id="f-cond-help" class="muted"></small>
+              <small id="f-cond-warn" class="warn"></small>
+            </div>
+          </fieldset>
+
+          <label>Recommended play
+            <input id="f-rec" type="text" maxlength="160" placeholder="e.g. Raise to 2.5bb">
+          </label>
+          <label>Notes
+            <textarea id="f-notes" rows="3" placeholder="Reasoning, sizing, exploits…"></textarea>
+          </label>
+
+          <div class="btnrow">
+            <button id="btn-add-child" type="button" class="primary">+ Add child</button>
+            <button id="btn-dup" type="button">Duplicate</button>
+          </div>
+          <div class="btnrow">
+            <button id="btn-copy" type="button" title="Copy this node and everything under it">Copy branch</button>
+            <button id="btn-paste" type="button" title="Paste the copied branch under this node">Paste branch</button>
+          </div>
+          <div class="btnrow">
+            <button id="btn-left" type="button" title="Move left among siblings" aria-label="Move left">◀ Move</button>
+            <button id="btn-right" type="button" title="Move right among siblings" aria-label="Move right">Move ▶</button>
+            <button id="btn-delete" type="button" class="danger">Delete</button>
+          </div>
+
+          <fieldset>
+            <legend>Generate branches</legend>
+            <label>Split this node by
+              <select id="g-type"></select>
+            </label>
+            <div id="g-options" class="checks"></div>
+            <button id="btn-generate" type="button" class="block">Create selected branches</button>
+          </fieldset>
+        </form>
+      </div>
+
+      <!-- PLAY -->
+      <div id="tab-play" class="tabpanel" hidden>
+        <fieldset>
+          <legend>The hand</legend>
+          <div class="row2">
+            <label>Your position
+              <select id="p-position"></select>
+            </label>
+            <label>Villain position
+              <select id="p-villainPosition"></select>
+            </label>
+          </div>
+          <div class="row2">
+            <label>Villain style
+              <select id="p-villain"></select>
+            </label>
+            <label>Stack (bb)
+              <input id="p-stack" type="number" inputmode="decimal" min="1" step="1">
+            </label>
+          </div>
+          <div class="row2">
+            <label>Your cards
+              <input id="p-cards" type="text" placeholder="Ah Kd" autocomplete="off" autocapitalize="off" spellcheck="false">
+            </label>
+            <label>Board
+              <input id="p-board" type="text" placeholder="Qs 7h 2c" autocomplete="off" autocapitalize="off" spellcheck="false">
+            </label>
+          </div>
+          <small id="p-cards-info" class="muted"></small>
+          <div id="p-picker" class="picker"></div>
+          <div class="btnrow">
+            <button id="p-random" type="button">Random cards</button>
+            <button id="p-clear" type="button">Clear cards</button>
+          </div>
+          <p id="p-facts" class="facts"></p>
+        </fieldset>
+
+        <ol id="p-path" class="path"></ol>
+        <div id="p-current" class="current"></div>
+        <h3 id="p-next-label" class="sub">Next: what happens?</h3>
+        <div id="p-choices" class="choices"></div>
+        <div class="btnrow">
+          <button id="p-back" type="button">← Back</button>
+          <button id="p-restart" type="button">Restart</button>
+          <button id="p-auto" type="button" class="primary" title="Follow matching branches as far as they go">Auto-follow</button>
+        </div>
+        <div class="save-hand">
+          <input id="p-note" type="text" placeholder="Note for this hand (optional)" maxlength="200" aria-label="Note for this hand">
+          <button id="p-save" type="button">Save hand</button>
+        </div>
+      </div>
+
+      <!-- PRACTICE -->
+      <div id="tab-practice" class="tabpanel" hidden>
+        <div class="stats">
+          <div><b id="q-played">0</b><span>played</span></div>
+          <div><b id="q-acc">–</b><span>correct</span></div>
+          <div><b id="q-streak">0</b><span>streak</span></div>
+          <div><b id="q-best">0</b><span>best</span></div>
+        </div>
+        <div class="btnrow">
+          <button id="q-deal" type="button" class="primary">Deal a hand</button>
+        </div>
+        <label class="check"><input id="q-skipfolds" type="checkbox" checked> Fewer easy folds</label>
+        <div id="q-spot" class="spot"></div>
+        <div id="q-options" class="choices"></div>
+        <div id="q-result" class="result"></div>
+        <p class="muted small">Quizzes use the chart that's open. <button id="q-reset" type="button" class="linklike">Reset score</button></p>
+      </div>
+
+      <!-- HANDS -->
+      <div id="tab-hands" class="tabpanel" hidden>
+        <div class="hands-head">
+          <select id="h-filter" aria-label="Which hands to show">
+            <option value="chart">This chart</option>
+            <option value="all">All charts</option>
+          </select>
+          <span id="h-count" class="muted small"></span>
+          <button id="h-clear" type="button" class="small danger">Clear</button>
+        </div>
+        <div id="h-list" class="hand-list"></div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <!-- Dialogs -->
+  <div id="modal-confirm" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="confirm-msg">
+      <p id="confirm-msg"></p>
+      <div class="btnrow">
+        <button type="button" data-close="modal-confirm">Cancel</button>
+        <button type="button" id="confirm-ok" class="danger">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-range" class="modal" hidden>
+    <div class="modal-box wide" role="dialog" aria-modal="true" aria-labelledby="rg-title">
+      <h2 id="rg-title">Pick hands</h2>
+      <p class="muted small">Tap or drag across hands. Pairs on the diagonal, suited above it, offsuit below.</p>
+      <div id="rg-grid" class="rg-grid"></div>
+      <p id="rg-summary" class="small"></p>
+      <div id="rg-presets" class="chips-row"></div>
+      <label>As text
+        <input id="rg-text" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <small id="rg-error" class="warn"></small>
+      <label class="check"><input id="rg-any" type="checkbox"> Any hand (fallback branch)</label>
+      <div class="btnrow">
+        <button id="rg-clear" type="button">Clear</button>
+        <button type="button" data-close="modal-range">Cancel</button>
+        <button id="rg-done" type="button" class="primary">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-library" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="lib-title">
+      <h2 id="lib-title">My charts</h2>
+      <div id="lib-list" class="lib-list"></div>
+      <h3 class="sub">New chart</h3>
+      <div class="btnrow">
+        <select id="lib-template" aria-label="Start from"></select>
+        <button id="lib-new" type="button" class="primary">Create</button>
+      </div>
+      <div class="btnrow"><button type="button" data-close="modal-library">Close</button></div>
+    </div>
+  </div>
+
+  <div id="modal-share" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="share-title">
+      <h2 id="share-title">Save / share</h2>
+      <p class="muted">Charts are saved on this phone automatically. To back up or send a chart to a friend,
+        share it as a file or copy its text into a message.</p>
+      <p class="small">Current chart: <b id="share-chart-name"></b></p>
+      <div class="btnrow">
+        <button type="button" id="share-send" class="primary">Share chart</button>
+        <button type="button" id="share-copy">Copy as text</button>
+      </div>
+      <div class="btnrow"><button type="button" id="share-backup">Back up all charts &amp; hands</button></div>
+      <textarea id="share-out" rows="2" readonly aria-label="Chart as text"></textarea>
+      <h3 class="sub">Load a chart someone sent you</h3>
+      <textarea id="share-in" rows="2" placeholder="Paste chart text here" aria-label="Paste chart text"></textarea>
+      <div class="btnrow">
+        <button type="button" id="share-load">Load pasted text</button>
+        <label class="button">Open file…<input id="file-import" type="file" accept=".json,application/json,text/plain" hidden></label>
+      </div>
+      <p id="share-status" class="warn" role="status"></p>
+      <div class="btnrow"><button type="button" data-close="modal-share">Close</button></div>
+    </div>
+  </div>
+
+  <div id="modal-help" class="modal" hidden>
+    <div class="modal-box wide help" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <h2 id="help-title">How it works</h2>
+      <p>A chart is a decision tree. Each box is a spot in a hand. The label on the line above a box says
+        what has to be true to go there: your position, the villain's style, your cards, the board, and so on.</p>
+      <h3>Edit</h3>
+      <p>Tap a box to change it. "Generate branches" splits a box by position, villain style, hand groups,
+        board texture and more in one step. "Copy branch" + "Paste branch" reuses a whole subtree.</p>
+      <h3>Play</h3>
+      <p>Enter the hand. The branch that fits is marked <b>fits this hand</b>. Branches like "Villain 3-bets"
+        are yours to pick. Branches are checked left to right, so put "any" (fallback) branches last.</p>
+      <h3>Practice</h3>
+      <p>Deals random spots from the open chart and asks for the recommended play.</p>
+      <h3>Hand ranges</h3>
+      <table class="help-table">
+        <tr><td><code>QQ+</code></td><td>QQ, KK, AA</td></tr>
+        <tr><td><code>TT-77</code></td><td>TT down to 77</td></tr>
+        <tr><td><code>AKs</code> / <code>AKo</code> / <code>AK</code></td><td>suited / offsuit / both</td></tr>
+        <tr><td><code>ATs+</code></td><td>ATs, AJs, AQs, AKs</td></tr>
+        <tr><td><code>A5s-A2s</code></td><td>A5s down to A2s</td></tr>
+        <tr><td><code>any</code></td><td>everything (put it last)</td></tr>
+      </table>
+      <h3>Board and made-hand tags</h3>
+      <p>Comma means "any of", <code>&amp;</code> means "all of": <code>A-high &amp; Dry, Paired</code>.</p>
+      <p class="small"><b>Board:</b> Dry, Wet, Paired, Unpaired, Rainbow, Two-tone, Monotone, Flush possible, Straight possible,
+        Connected, A-high … T-high, Low, Broadway-heavy.</p>
+      <p class="small"><b>Your hand:</b> Straight flush, Quads, Full house, Flush, Straight, Set, Trips, Two pair, Overpair,
+        Top pair, Middle pair, Underpair, Bottom pair, Ace high, No pair, TPTK, Flush draw, Nut flush draw, OESD, Gutshot,
+        Combo draw, Overcards, Air. Groups: Set+, Two pair+, Top pair+, Any pair, Weak pair, Any draw, Strong draw.</p>
+      <h3>Install on your phone</h3>
+      <p><b>iPhone:</b> open this page in Safari, tap Share, then "Add to Home Screen".<br>
+        <b>Android:</b> in Chrome, tap ⋮ then "Install app" (or "Add to Home screen"), or install the Android app (APK).<br>
+        After that it works with no internet connection.</p>
+      <div class="btnrow"><button type="button" data-close="modal-help" class="primary">Got it</button></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -31,7 +31,10 @@ async function open(device = DESKTOP, { url = URL, init } = {}) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => {
+    // On Android the app probes for a hosted APK; the test server has none, so that 404 is expected.
+    if (m.type() === 'error' && !(m.location().url || '').endsWith('poker-flowchart.apk')) errors.push(m.text());
+  });
   await page.goto(url);
   await page.waitForSelector('.node');
   const done = async () => {

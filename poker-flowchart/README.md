@@ -74,6 +74,18 @@ Code layout:
 - `src/sw.js` – service worker for offline use
 - `android/` – a small Android app that shows `dist/` from inside the APK
 
+### Publishing (GitHub Pages)
+
+`docs/` at the top of the repository holds the built web app and the APK:
+
+```bash
+npm run build && (cd android && gradle assembleRelease) && node scripts/publish-docs.mjs
+```
+
+Turn on Pages once in the repository's **Settings → Pages**: "Deploy from a branch", pick the branch and the
+`/docs` folder. The app is then at `https://<user>.github.io/<repo>/`, and Android visitors get a
+"Get the Android app (APK)" item in the ☰ menu.
+
 ### Building the Android app
 
 Needs the Android SDK (platform 35, build-tools 35) and JDK 17+.

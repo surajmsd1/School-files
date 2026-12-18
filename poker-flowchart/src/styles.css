@@ -76,7 +76,8 @@ button.block { width: 100%; }
   display: grid; gap: 2px; box-shadow: 0 8px 24px rgba(0,0,0,.5);
 }
 .menu button { text-align: left; border: none; background: none; padding: 9px 10px; border-radius: 6px; }
-.menu button:hover { background: var(--panel-2); }
+.menu button:hover, .menu-link:hover { background: var(--panel-2); }
+.menu-link { color: var(--text); text-decoration: none; padding: 9px 10px; border-radius: 6px; display: block; }
 
 /* ---------- Layout ---------- */
 .layout { flex: 1; display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
