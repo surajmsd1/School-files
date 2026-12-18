@@ -1,0 +1,16 @@
+{
+  "name": "poker-flowchart",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Editable poker decision-tree app that works offline on phones",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:e2e": "npm run build && node --test --test-concurrency=1 tests/e2e/*.test.mjs",
+    "serve": "node scripts/serve.mjs dist 8080"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2"
+  }
+}

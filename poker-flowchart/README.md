@@ -1,46 +1,98 @@
 # Poker Flowchart
 
-An editable decision-tree for poker hands. Each node is a spot in a hand; each branch
-is labelled with the condition that leads to it — **hero position**, **villain playstyle**,
-**hero hole cards**, or the **action** that just happened.
+Build your own poker decision trees, then use them at the table or quiz yourself on them.
+Works fully offline on phones (iPhone and Android) and on computers.
 
-No install or build step: open `index.html` in a browser.
+Each box in a chart is a spot in a hand. The label on the line above a box says what has to be true to get
+there: your position, the villain's playstyle, your hole cards, the board, your made hand, stack depth,
+whether you're in position, or what the villain just did.
 
 ## Features
 
-- **Flowchart view**: drag to pan, scroll or pinch to zoom (or the +/− buttons), `Fit` to see the whole tree,
-  `−`/`+` on a node to collapse or expand its branch.
-- **Edit mode** (click any node):
-  - change title, node type (situation / decision / action / note), recommended play and notes
-  - set the branch condition (type + value, with suggestions)
-  - add a child, duplicate a whole branch, delete a branch, reorder siblings
-  - **Generate branches**: split a node by position (UTG, HJ, CO, BTN, …), villain style
-    (Nit, LAG, Calling Station, Maniac, …), hand groups (Premium, Strong, …) or villain action
-  - Undo (button or Ctrl+Z)
-- **Play a hand**: set hero position, villain type and hole cards (type `Ah Kd` or click the
-  card picker). The app highlights the branch that matches; click through it step by step or
-  press **Auto-follow**.
-- Saved automatically in the browser (localStorage). **Save / Share** copies the chart as text (or loads pasted text / a file) to share
-  charts between people or computers.
+- **Edit**: tap any box to change its title, type, recommended play, notes and branch condition.
+  - Tappable chips for positions, villain types, board textures and made hands.
+  - A 13×13 hand grid for hole-card ranges (tap or drag to paint hands).
+  - **Generate branches** splits a box by position, villain style, hand groups, in/out of position,
+    stack depth, street, board texture, made hand, or villain action, in one step.
+  - Copy / paste whole branches (also between charts), duplicate, reorder, delete, undo.
+  - Find (search) any box.
+- **Play**: enter the hand (positions, villain style, stack, your cards and the board via a card picker).
+  The app works out your hand ("Top pair + TPTK", "Flush draw", …) and the board texture ("Dry, Rainbow, K-high"),
+  marks the branch that fits, and can auto-follow the chart to the recommended play. Save hands with a note.
+- **Practice**: deals random spots from the open chart and asks for the right play. Tracks score and streaks.
+- **Hands**: your saved hands; reopen any of them in Play.
+- **My charts**: several charts, each made from a starter (preflop 6-max, flop c-bet plan, or blank).
+- **Save / share**: send a chart (or a backup of everything) through the phone's share sheet or as text,
+  and load charts a friend sends.
 
-## Hand-range syntax (for hole-card conditions)
+## Getting it on a phone
 
-| Write        | Means                                  |
-|--------------|----------------------------------------|
-| `QQ+`        | QQ, KK, AA                             |
-| `TT-77`      | TT, 99, 88, 77                         |
-| `AKs` / `AKo`| suited / offsuit only                  |
-| `AK`         | AKs and AKo                            |
-| `ATs+`       | ATs, AJs, AQs, AKs                     |
-| `A5s-A2s`    | A5s, A4s, A3s, A2s                     |
-| `any`        | anything (use as the last, fallback branch) |
+**Web app (iPhone or Android).** Open the hosted page once, then:
 
-Position and villain conditions accept comma-separated lists, e.g. `CO, BTN` or `LAG, Maniac`.
-Children are checked left to right and the **first** match wins, so put `any` branches last.
+- iPhone: in Safari tap **Share → Add to Home Screen**.
+- Android: in Chrome tap **⋮ → Install app** (or **Add to Home screen**).
 
-## Files
+It then opens like an app and works with no internet connection.
 
-- `index.html` – page layout
-- `styles.css` – styling
-- `poker.js` – poker logic (positions, playstyles, hand/range parsing, sample chart)
-- `app.js` – rendering, editing, play mode, save/load
+**Android app (APK).** Download `poker-flowchart.apk` from the GitHub release, open it, and allow
+"install unknown apps" for your browser or Files app when asked. The app has no internet permission at all.
+
+## Branch conditions
+
+Children are checked left to right and the first match wins, so put `any` (fallback) branches last.
+If an earlier branch needs a detail you haven't filled in, the app waits for it instead of jumping to a fallback.
+
+| Condition | Example values |
+|---|---|
+| Hero position | `CO, BTN` · groups `Early`, `Middle`, `Late`, `Blinds` |
+| Villain playstyle | `LAG, Maniac` · groups `Tight`, `Loose`, `Aggressive`, `Passive` |
+| In / out of position | `IP` or `OOP` (needs both positions) |
+| Effective stack (bb) | `<=15`, `15-40`, `>40`, `100` |
+| Hero hole cards | `QQ+`, `TT-77`, `AQs+`, `ATo+`, `A5s-A2s`, `KQ`, `any` |
+| Street | `Flop`, `Turn, River` |
+| Board texture | `Dry`, `Wet`, `Paired`, `Monotone`, `Flush possible`, `A-high & Dry` |
+| Hero made hand / draw | `Set+`, `Top pair+`, `TPTK`, `Flush draw`, `Strong draw`, `Weak pair`, `Air` |
+| Action / Custom | anything (you pick these yourself while playing) |
+
+In board and made-hand values, a comma means "any of" and `&` means "all of".
+
+## Developing
+
+```bash
+npm install          # esbuild only
+npm run build        # dist/ = web app with offline service worker; dist/single/ = one self-contained HTML file
+npm test             # unit tests (poker logic)
+npm run test:e2e     # browser tests (needs Playwright + Chromium)
+npm run serve        # http://localhost:8080
+```
+
+Code layout:
+
+- `src/js/poker/` – cards and ranges, board textures and hand evaluation, branch conditions, starter charts
+- `src/js/ui/` – the chart view, edit panel, range grid, play, practice, hands, charts library
+- `src/js/store.js` – saving to the browser (localStorage), import / export, migration from v1
+- `src/sw.js` – service worker for offline use
+- `android/` – a small Android app that shows `dist/` from inside the APK
+
+### Building the Android app
+
+Needs the Android SDK (platform 35, build-tools 35) and JDK 17+.
+
+```bash
+npm run build
+cd android
+gradle assembleRelease      # or ./gradlew if you add a wrapper
+```
+
+To sign the release, create `android/keystore.properties` (not committed):
+
+```
+storeFile=release.keystore
+storePassword=…
+keyAlias=poker
+keyPassword=…
+```
+
+Keep that keystore: Android only installs an update over an existing install when it's signed with the same key.
+
+The ranges and bet sizes in the starter charts are reasonable defaults to edit, not solver output.

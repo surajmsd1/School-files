@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Release signing comes from keystore.properties (not in git). Without it, the release build is unsigned.
+def keystoreProps = new Properties()
+def keystoreFile = rootProject.file('keystore.properties')
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
+
+android {
+    namespace 'com.pokerflowchart.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.pokerflowchart.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '2.0.0'
+    }
+
+    signingConfigs {
+        if (keystoreProps['storeFile']) {
+            release {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystoreProps['storeFile']) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+// Bundle the built web app (run `npm run build` in the project folder first).
+def webDist = file('../../dist')
+tasks.register('copyWebApp', Copy) {
+    doFirst {
+        if (!new File(webDist, 'index.html').exists()) throw new GradleException('Run `npm run build` in poker-flowchart/ first.')
+    }
+    from(webDist) {
+        exclude 'single/**', 'sw.js'
+    }
+    into 'src/main/assets/www'
+}
+preBuild.dependsOn 'copyWebApp'
