@@ -19,6 +19,9 @@ whether you're in position, or what the villain just did.
 - **Play**: enter the hand (positions, villain style, stack, your cards and the board via a card picker).
   The app works out your hand ("Top pair + TPTK", "Flush draw", …) and the board texture ("Dry, Rainbow, K-high"),
   marks the branch that fits, and can auto-follow the chart to the recommended play. Save hands with a note.
+- **Focus mode (▶)**: one decision per screen for use at the table. The spot or play sits in a big circle and the
+  next possible actions are large curved buttons around it; tapping one zooms to the next step. Steps the app can
+  work out from your cards, position and villain are skipped, and the villain is remembered between hands.
 - **Practice**: deals random spots from the open chart and asks for the right play. Tracks score and streaks.
 - **Hands**: your saved hands; reopen any of them in Play.
 - **My charts**: several charts, each made from a starter (preflop 6-max, flop c-bet plan, or blank).

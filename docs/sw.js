@@ -1,5 +1,5 @@
 // Offline support: cache the whole app on install, serve it cache-first.
-const CACHE = 'poker-flowchart-2.0.1-17aae54319';
+const CACHE = 'poker-flowchart-2.1.0-ad0b86e682';
 const FILES = ["./","index.html","app.js","styles.css","manifest.webmanifest","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","icons/icon.svg"];
 
 self.addEventListener('install', (event) => {

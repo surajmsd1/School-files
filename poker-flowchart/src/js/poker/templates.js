@@ -28,6 +28,13 @@ const ST = (v) => ({ type: 'street', value: v });
 
 export function preflopChart() {
   const { make, done } = builder('Preflop 6-max (100bb)');
+  // What to do after you open and the villain answers.
+  const responses = (parent) => {
+    make(parent, 'Villain reraises', 'action', A('3-Bet'), '4-bet QQ+, AK; call JJ-99, AQs in position; fold the rest',
+      'Against Nits, fold everything but QQ+ and AK. Against Maniacs, call wider and 4-bet more.');
+    make(parent, 'Villain calls', 'note', A('Call'), 'See the flop: use the Flop chart', 'Open the "Flop: I raised preflop" chart.');
+    make(parent, 'Villain goes all-in', 'action', A('All-in'), 'Call QQ+, AK; fold the rest', 'Call wider (TT+, AQ+) against a Maniac.');
+  };
   const root = make(null, 'Preflop: new hand', 'situation', null, '',
     'Start here. Pick the branch that matches what happened before the action got to you.');
 
@@ -41,35 +48,35 @@ export function preflopChart() {
   make(short, 'Fold', 'action', C('any'), 'Fold');
 
   const utg = make(unopened, 'Hero in early position', 'decision', P('Early'), '', 'Tightest range: five players act after you.');
-  make(utg, 'Open', 'action', C('77+, ATs+, KQs, AJo+'), 'Raise to 2.5bb');
+  responses(make(utg, 'Open', 'action', C('77+, ATs+, KQs, AJo+'), 'Raise to 2.5bb'));
   make(utg, 'Fold', 'action', C('any'), 'Fold');
 
   const hj = make(unopened, 'Hero in middle position', 'decision', P('Middle'), '', '');
-  make(hj, 'Open', 'action', C('55+, A9s+, A5s-A4s, KTs+, QTs+, JTs, T9s, AJo+, KQo'), 'Raise to 2.5bb');
+  responses(make(hj, 'Open', 'action', C('55+, A9s+, A5s-A4s, KTs+, QTs+, JTs, T9s, AJo+, KQo'), 'Raise to 2.5bb'));
   make(hj, 'Fold', 'action', C('any'), 'Fold');
 
   const co = make(unopened, 'Hero in the Cutoff', 'decision', P('CO'), '', 'Widen up: only the Button and blinds remain.');
   const coOpen = make(co, 'Openable hand', 'decision', C('22+, A2s+, K8s+, Q9s+, J9s+, T8s+, 97s+, 87s, 76s, 65s, ATo+, KJo+, QJo'), '',
     'Adjust to who is left to act.');
-  make(coOpen, 'Tight players behind', 'action', V('Tight'), 'Raise to 2.2bb (steal wider)', 'Tight players fold too often. Steal more.');
+  responses(make(coOpen, 'Tight players behind', 'action', V('Tight'), 'Raise to 2.2bb (steal wider)', 'Tight players fold too often. Steal more.'));
   make(coOpen, 'Maniac / LAG behind', 'action', V('Maniac, LAG'), 'Raise to 2.5bb, fewer bluffs',
     'Expect 3-bets. Drop the weakest offsuit opens and be ready to 4-bet for value.');
-  make(coOpen, 'Anyone else', 'action', V('any'), 'Raise to 2.5bb');
+  responses(make(coOpen, 'Anyone else', 'action', V('any'), 'Raise to 2.5bb'));
   make(co, 'Fold', 'action', C('any'), 'Fold');
 
   const btn = make(unopened, 'Hero on the Button', 'decision', P('BTN'), '', 'Widest range: you have position on everyone.');
   const btnV = make(btn, 'Who is in the blinds?', 'decision',
     C('22+, A2s+, K2s+, Q5s+, J7s+, T7s+, 96s+, 85s+, 75s+, 64s+, 54s, A2o+, K8o+, Q9o+, J9o+, T9o'), '', '');
-  make(btnV, 'Nit / Rock in blinds', 'action', V('Nit, Rock'), 'Raise to 2bb with your whole range', 'Steal relentlessly; fold to their 3-bets unless strong.');
-  make(btnV, 'Calling Station in blinds', 'action', V('Calling Station, Fish'), 'Raise to 3bb, value-heavy',
-    'They call too much: size up with value hands, cut pure bluffs and trashy offsuit hands.');
+  responses(make(btnV, 'Nit / Rock in blinds', 'action', V('Nit, Rock'), 'Raise to 2bb with your whole range', 'Steal relentlessly; fold to their 3-bets unless strong.'));
+  responses(make(btnV, 'Calling Station in blinds', 'action', V('Calling Station, Fish'), 'Raise to 3bb, value-heavy',
+    'They call too much: size up with value hands, cut pure bluffs and trashy offsuit hands.'));
   make(btnV, 'Maniac / LAG in blinds', 'action', V('Maniac, LAG'), 'Raise to 2.5bb; 4-bet QQ+/AK for value',
     'Don\'t over-fold to 3-bets; call 3-bets in position with strong broadways and pairs.');
-  make(btnV, 'Unknown / TAG', 'action', V('any'), 'Raise to 2.5bb');
+  responses(make(btnV, 'Unknown / TAG', 'action', V('any'), 'Raise to 2.5bb'));
   make(btn, 'Fold', 'action', C('any'), 'Fold');
 
   const sb = make(unopened, 'Hero in the Small Blind', 'decision', P('SB'), '', 'Out of position against the Big Blind after the flop.');
-  make(sb, 'Raise', 'action', C('22+, A2s+, K5s+, Q8s+, J8s+, T8s+, 97s+, 86s+, 76s, 65s, A8o+, KTo+, QJo'), 'Raise to 3bb');
+  responses(make(sb, 'Raise', 'action', C('22+, A2s+, K5s+, Q8s+, J8s+, T8s+, 97s+, 86s+, 76s, 65s, A8o+, KTo+, QJo'), 'Raise to 3bb'));
   make(sb, 'Fold', 'action', C('any'), 'Fold');
 
   // ---- Facing an open raise ----

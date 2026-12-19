@@ -19,6 +19,7 @@
   <header class="topbar">
     <button id="chart-name" class="chart-name" type="button" title="Your charts">Chart</button>
     <div class="toolbar">
+      <button id="btn-focus" type="button" class="primary" title="One step at a time, big buttons">▶<span class="lbl"> Focus</span><span class="sr"> mode</span></button>
       <button id="btn-undo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo">↶<span class="lbl"> Undo</span></button>
       <button id="btn-search" type="button" title="Find a node (Ctrl+F)" aria-label="Search">⌕<span class="lbl"> Find</span></button>
       <button id="btn-fit" type="button" title="Show the whole chart" aria-label="Fit chart">⤢<span class="lbl"> Fit</span></button>
@@ -137,6 +138,7 @@
 
       <!-- PLAY -->
       <div id="tab-play" class="tabpanel" hidden>
+        <button id="p-focus" type="button" class="primary block focus-cta">▶ Focus mode: one step at a time, big buttons</button>
         <fieldset>
           <legend>The hand</legend>
           <div class="row2">
@@ -222,6 +224,30 @@
 
   <div id="toast" class="toast" role="status" hidden></div>
 
+  <!-- Focus mode: one decision per screen -->
+  <section id="focus" class="focus" hidden aria-label="Focus mode">
+    <div class="ftop">
+      <div class="frow">
+        <button id="focus-exit" type="button" class="fexit" aria-label="Leave focus mode">✕</button>
+        <div class="fchips">
+          <button id="fchip-villain" type="button" class="fchip">Villain</button>
+          <button id="fchip-stack" type="button" class="fchip">100bb</button>
+          <button id="fchip-chart" type="button" class="fchip">Chart</button>
+        </div>
+      </div>
+      <div class="frow2">
+        <button id="focus-cards" type="button" class="fcards" title="Change cards" hidden></button>
+        <span id="focus-trail" class="ftrail"></span>
+      </div>
+      <div id="focus-ask" class="fask"></div>
+    </div>
+    <div id="focus-stage" class="fstage-host"></div>
+    <div class="fbottom">
+      <button id="focus-back" type="button" class="fbtn">← Back</button>
+      <button id="focus-next" type="button" class="fbtn fnext">Next hand ⟳</button>
+    </div>
+  </section>
+
   <!-- Dialogs -->
   <div id="modal-confirm" class="modal" hidden>
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="confirm-msg">
@@ -230,6 +256,15 @@
         <button type="button" data-close="modal-confirm">Cancel</button>
         <button type="button" id="confirm-ok" class="danger">OK</button>
       </div>
+    </div>
+  </div>
+
+  <div id="modal-focus" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="fs-title">
+      <h2 id="fs-title">Session</h2>
+      <p class="muted small">These stay set from hand to hand.</p>
+      <div id="fs-body"></div>
+      <div class="btnrow"><button id="fs-done" type="button" class="primary fbig">Done</button></div>
     </div>
   </div>
 
@@ -300,6 +335,11 @@
       <h3>Play</h3>
       <p>Enter the hand. The branch that fits is marked <b>fits this hand</b>. Branches like "Villain 3-bets"
         are yours to pick. Branches are checked left to right, so put "any" (fallback) branches last.</p>
+      <h3>Focus mode (▶)</h3>
+      <p>One step per screen with big buttons, made for use at the table. The circle shows the spot or the play;
+        the curved buttons around it are what can happen next. It skips anything it can work out from your cards,
+        position and villain, and remembers the villain between hands. Tap <b>Next hand</b> to start over,
+        and the chips at the top to change villain, stack or chart.</p>
       <h3>Practice</h3>
       <p>Deals random spots from the open chart and asks for the recommended play.</p>
       <h3>Hand ranges</h3>

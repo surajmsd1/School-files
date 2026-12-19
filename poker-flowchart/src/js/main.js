@@ -8,6 +8,7 @@ import { initPractice } from './ui/practice.js';
 import { initHands } from './ui/hands.js';
 import { initLibrary } from './ui/library.js';
 import { chartFromTemplate } from './store.js';
+import { initFocus, openFocus, focusBack, focusWasOpen } from './ui/focus.js';
 
 const TABS = ['edit', 'play', 'practice', 'hands'];
 
@@ -110,6 +111,7 @@ function init() {
   initLibrary();
   initMenu();
   initInstall();
+  initFocus();
 
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.tab)));
   $('btn-undo').addEventListener('click', () => app.undo());
@@ -124,11 +126,11 @@ function init() {
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); app.undo(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('btn-search').click(); }
-    if (e.key === 'Escape') closeTopModal();
+    if (e.key === 'Escape' && !closeTopModal()) focusBack();
   });
 
   // Android app: the back button closes dialogs first. Returns true when handled.
-  window.__handleBack = () => closeTopModal() || closeSearch();
+  window.__handleBack = () => closeTopModal() || focusBack() || closeSearch();
 
   if (app.saveFailed) toast('This browser is not saving changes (private mode?). Use Save / Share to keep a copy.');
 
@@ -138,6 +140,7 @@ function init() {
   setMode(TABS.includes(tab) ? tab : 'edit');
   homeView();
   app.save();
+  if (focusWasOpen()) openFocus();
 }
 
 init();

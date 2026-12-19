@@ -546,3 +546,104 @@ test('inside the Android app: native share/copy bridge, back button, no service 
   assert.ok(await page.isHidden('#menu-install'));
   await done();
 });
+
+/* ---------- Focus mode ---------- */
+const stage = '#focus-stage .fstage:last-child';
+const arcLabels = (page) => page.$$eval(`${stage} .farc`, (g) => g.map((x) => x.getAttribute('aria-label')));
+async function tapArc(page, label) {
+  await page.locator(`${stage} .farc[aria-label="${label}"]`).tap();
+  await page.waitForFunction(() => document.querySelectorAll('#focus-stage .fstage').length === 1 && !document.getAnimations().length);
+}
+const centre = (page) => page.textContent(`${stage} .fc-text, ${stage} .fcircle-small`);
+
+for (const [name, device] of [['iPhone 13', devices['iPhone 13']], ['Pixel 7', devices['Pixel 7']], ['iPhone SE', devices['iPhone SE']]]) {
+  test(`focus mode: a preflop hand in a few big taps (${name})`, async () => {
+    const { page, done } = await open(device);
+    await page.click('#btn-focus');
+    assert.ok(await page.isVisible('#focus'));
+    assert.equal(await page.textContent('#focus-ask'), 'What happened?');
+    assert.deepEqual(await arcLabels(page), ['Action folds to Hero', 'Villain opens, action on Hero']);
+    await tapArc(page, 'Action folds to Hero');
+    assert.equal(await page.textContent('#focus-ask'), 'Your position?');
+    assert.deepEqual(await arcLabels(page), ['Early', 'Middle', 'CO', 'BTN', 'SB']); // 100bb: push/fold is skipped
+    await tapArc(page, 'BTN');
+    assert.equal(await page.textContent('#focus-ask'), 'Tap your two cards');
+    await page.locator('.frank[data-r="A"]').tap();
+    await page.locator('.frank[data-r="J"]').tap();
+    await page.locator('.fso button:text("Suited")').tap();
+    await page.waitForFunction(() => document.querySelectorAll('#focus-stage .fstage').length === 1);
+    assert.equal(await page.textContent('#focus-ask'), 'Villain style?');
+    await tapArc(page, 'Calling Station, Fish');
+    assert.match(await centre(page), /Raise to 3bb, value-heavy/);
+    // the follow-ups from the sketch: what the villain does next
+    assert.deepEqual(await arcLabels(page), ['Villain reraises', 'Villain calls', 'Villain goes all-in']);
+    await tapArc(page, 'Villain reraises');
+    assert.match(await centre(page), /4-bet QQ\+/);
+    assert.equal(await page.textContent('#focus-ask'), 'Done. Next hand?');
+    // nothing spills off the screen; every curved button is fully visible and big enough to tap
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+    // Back goes one choice at a time
+    await page.locator('#focus-back').tap();
+    await page.waitForFunction(() => document.querySelectorAll('#focus-stage .fstage').length === 1 && !document.getAnimations().length);
+    assert.deepEqual(await arcLabels(page), ['Villain reraises', 'Villain calls', 'Villain goes all-in']);
+    const vw = await page.evaluate(() => innerWidth);
+    for (const g of await page.locator(`${stage} .farc`).all()) {
+      const b = await g.boundingBox();
+      assert.ok(b.x >= 0 && b.x + b.width <= vw + 1, 'arc inside the screen');
+      assert.ok(b.width >= 44 && b.height >= 44, 'arc is a big target');
+    }
+    // next hand: villain remembered, so it's position + 3 card taps to the play
+    await page.locator('#focus-next').tap();
+    await tapArc(page, 'Action folds to Hero');
+    await tapArc(page, 'BTN');
+    await page.locator('.frank[data-r="K"]').tap();
+    await page.locator('.frank[data-r="K"]').tap(); // a pair needs no suited/offsuit step
+    await page.waitForFunction(() => document.querySelectorAll('#focus-stage .fstage').length === 1);
+    assert.match(await centre(page), /Raise to 3bb, value-heavy/);
+    assert.match(await page.textContent('#fchip-villain'), /Calling Station/);
+    // leaving and reopening keeps you in focus mode (it reopens there after a reload)
+    await page.reload();
+    await page.waitForSelector('#focus:not([hidden])');
+    assert.equal(await page.evaluate(() => window.__handleBack()), true); // back on a fresh hand: leaves focus
+    assert.ok(await page.isHidden('#focus'));
+    await done();
+  });
+}
+
+test('focus mode: flop chart asks for cards with suits, the board, then position', async () => {
+  const { page, done } = await open(devices['Pixel 7']);
+  await page.click('#chart-name');
+  await page.click('.lib-item[data-name^="Flop"] button:text("Open")');
+  await page.click('#btn-focus');
+  assert.equal(await page.textContent('#focus-ask'), 'Tap your two cards');
+  const card = async (r, s) => { await page.locator(`.frank[data-r="${r}"]`).tap(); await page.locator(`.fsuit[data-s="${s}"]`).tap(); };
+  await card('A', 'h'); await card('K', 'd');
+  await page.waitForFunction(() => document.querySelectorAll('#focus-stage .fstage').length === 1);
+  assert.equal(await page.textContent('#focus-ask'), 'Tap the board cards');
+  assert.match(await page.textContent('.fpick-title'), /Flop cards/);
+  // cards already used can't be picked again
+  await page.locator('.frank[data-r="A"]').tap();
+  assert.ok(await page.locator('.fsuit[data-s="h"]').isDisabled());
+  await page.locator('.fsuit[data-s="s"]').tap(); // A♠ on the board
+  await card('7', 'h'); await card('2', 'c');
+  await page.waitForFunction(() => document.querySelectorAll('#focus-stage .fstage').length === 1);
+  assert.equal(await page.textContent('#focus-ask'), 'Are you in position?');
+  await tapArc(page, 'IP');
+  assert.match(await centre(page), /Bet 33%/);
+  // add the turn: a flush card changes the advice
+  assert.deepEqual(await arcLabels(page), ['+ Turn card']);
+  await tapArc(page, '+ Turn card');
+  await card('9', 'h');
+  await page.waitForFunction(() => document.querySelectorAll('#focus-stage .fstage').length === 1);
+  assert.match(await page.textContent('#focus-cards'), /A♥K♦A♠7♥2♣9♥/);
+  // the turn chart needs IP/OOP again for draws; with top pair it goes straight to the play
+  assert.match(await centre(page), /Bet 50-66%|Check \(pot control\)|Bet 66-75%/);
+  // session chips: change the stack and villain in big buttons
+  await page.locator('#fchip-stack').tap();
+  await page.locator('#fs-body .fbig:text-is("20")').tap();
+  await page.locator('#fs-body .fbig:text-is("Maniac")').tap();
+  await page.locator('#fs-done').tap();
+  assert.equal(await page.textContent('#fchip-stack'), '20bb');
+  assert.equal(await page.textContent('#fchip-villain'), 'vs Maniac');
+  await done();
+});
