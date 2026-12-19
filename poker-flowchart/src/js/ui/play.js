@@ -128,7 +128,9 @@ export function initPlay() {
     const d = deck(parseCards(app.play.ctx.board) || []);
     setField('cards', d.slice(0, 2).join(' '));
   });
+  // New hand: clear cards, board and path; keep villain, positions and stack.
   $('p-clear').addEventListener('click', () => {
+    app.play.path = [app.chart.rootId];
     app.play.ctx.cards = '';
     app.play.ctx.board = '';
     $('p-cards').value = '';

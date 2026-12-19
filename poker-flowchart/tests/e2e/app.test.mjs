@@ -225,9 +225,17 @@ test('play preflop: matching, auto-follow, save hand, reopen from Hands', async 
   assert.equal(await page.locator('.hand-item').count(), 1);
   assert.match(await page.textContent('.hand-item'), /All-in/);
   assert.match(await page.textContent('.hand-item'), /shoved AKs/);
-  // reopen it after changing the hand
+  // New hand resets cards, board and path but keeps the villain and position; next cards go to hero
   await tab(page, 'play');
   await page.click('#p-clear');
+  assert.equal(await page.inputValue('#p-cards'), '');
+  assert.equal(await page.evaluate(() => window.__flowchart.play.path.length), 1);
+  assert.equal(await page.inputValue('#p-villain'), 'Calling Station');
+  assert.equal(await page.inputValue('#p-position'), 'BTN');
+  await pickCards(page, ['Qd', 'Qc']);
+  assert.equal(await page.inputValue('#p-cards'), 'Qd Qc');
+  assert.equal(await page.inputValue('#p-board'), '');
+  // reopen the saved hand
   await tab(page, 'hands');
   await page.click('.hand-item button:text("Open")');
   assert.equal(await page.inputValue('#p-cards'), 'As Ks');
