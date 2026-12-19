@@ -140,7 +140,7 @@ function init() {
   setMode(TABS.includes(tab) ? tab : 'edit');
   homeView();
   app.save();
-  if (focusWasOpen()) openFocus();
+  if (focusWasOpen()) openFocus(true);
 }
 
 init();

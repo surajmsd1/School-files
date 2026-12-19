@@ -22,6 +22,8 @@ whether you're in position, or what the villain just did.
 - **Focus mode (▶)**: one decision per screen for use at the table. The spot or play sits in a big circle and the
   next possible actions are large curved buttons around it; tapping one zooms to the next step. Steps the app can
   work out from your cards, position and villain are skipped, and the villain is remembered between hands.
+  A hand carries on street by street: "Deal the flop / turn / river" asks for the board cards (and your suits,
+  once) and continues in the postflop chart until the hand is over.
 - **Practice**: deals random spots from the open chart and asks for the right play. Tracks score and streaks.
 - **Hands**: your saved hands; reopen any of them in Play.
 - **My charts**: several charts, each made from a starter (preflop 6-max, flop c-bet plan, or blank).

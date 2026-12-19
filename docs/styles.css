@@ -380,3 +380,4 @@ body.focus-open { overflow: hidden; }
 .fso { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(520px, 100%); }
 .fso .fbig { min-height: 72px; font-size: 20px; }
 @media (max-width: 800px) { .toolbar #btn-focus { font-size: 16px; } }
+.fcode { font-weight: 800; font-size: 16px; }

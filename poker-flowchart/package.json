@@ -1,6 +1,6 @@
 {
   "name": "poker-flowchart",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Editable poker decision-tree app that works offline on phones",
   "type": "module",

@@ -246,8 +246,8 @@ test('play preflop: matching, auto-follow, save hand, reopen from Hands', async 
 test('play postflop chart: board, made hand, in position, needs-info hint', async () => {
   const { page, done } = await open();
   await page.click('#chart-name');
-  await page.click('.lib-item[data-name^="Flop"] button:text("Open")');
-  assert.match(await page.textContent('#chart-name'), /Flop/);
+  await page.click('.lib-item[data-name^="Postflop"] button:text("Open")');
+  assert.match(await page.textContent('#chart-name'), /Postflop/);
   await tab(page, 'play');
   await page.selectOption('#p-position', 'BTN');
   await pickCards(page, ['Ah', 'Kd', 'Ks', '7h', '2c']); // picker moves to the board after 2 cards
@@ -298,7 +298,7 @@ test('practice deals spots, scores answers, and opens them in Play', async () =>
   await page.click('#q-reset').catch(() => {}); // hidden on this tab; fine
   // practice also works on the postflop chart
   await page.click('#chart-name');
-  await page.click('.lib-item[data-name^="Flop"] button:text("Open")');
+  await page.click('.lib-item[data-name^="Postflop"] button:text("Open")');
   await tab(page, 'practice');
   for (let i = 0; i < 10; i++) {
     await page.click('#q-deal');
@@ -579,7 +579,8 @@ for (const [name, device] of [['iPhone 13', devices['iPhone 13']], ['Pixel 7', d
     assert.deepEqual(await arcLabels(page), ['Villain reraises', 'Villain calls', 'Villain goes all-in']);
     await tapArc(page, 'Villain reraises');
     assert.match(await centre(page), /4-bet QQ\+/);
-    assert.equal(await page.textContent('#focus-ask'), 'Done. Next hand?');
+    assert.equal(await page.textContent('#focus-ask'), 'Hand still going?'); // if he calls your 4-bet, there's a flop
+    assert.deepEqual(await arcLabels(page), ['Deal the flop']);
     // nothing spills off the screen; every curved button is fully visible and big enough to tap
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     // Back goes one choice at a time
@@ -613,7 +614,7 @@ for (const [name, device] of [['iPhone 13', devices['iPhone 13']], ['Pixel 7', d
 test('focus mode: flop chart asks for cards with suits, the board, then position', async () => {
   const { page, done } = await open(devices['Pixel 7']);
   await page.click('#chart-name');
-  await page.click('.lib-item[data-name^="Flop"] button:text("Open")');
+  await page.click('.lib-item[data-name^="Postflop"] button:text("Open")');
   await page.click('#btn-focus');
   assert.equal(await page.textContent('#focus-ask'), 'Tap your two cards');
   const card = async (r, s) => { await page.locator(`.frank[data-r="${r}"]`).tap(); await page.locator(`.fsuit[data-s="${s}"]`).tap(); };
@@ -631,8 +632,8 @@ test('focus mode: flop chart asks for cards with suits, the board, then position
   await tapArc(page, 'IP');
   assert.match(await centre(page), /Bet 33%/);
   // add the turn: a flush card changes the advice
-  assert.deepEqual(await arcLabels(page), ['+ Turn card']);
-  await tapArc(page, '+ Turn card');
+  assert.deepEqual(await arcLabels(page), ['Deal the turn']);
+  await tapArc(page, 'Deal the turn');
   await card('9', 'h');
   await page.waitForFunction(() => document.querySelectorAll('#focus-stage .fstage').length === 1);
   assert.match(await page.textContent('#focus-cards'), /A♥K♦A♠7♥2♣9♥/);
@@ -645,5 +646,72 @@ test('focus mode: flop chart asks for cards with suits, the board, then position
   await page.locator('#fs-done').tap();
   assert.equal(await page.textContent('#fchip-stack'), '20bb');
   assert.equal(await page.textContent('#fchip-villain'), 'vs Maniac');
+  await done();
+});
+
+test('focus mode: one hand all the way from preflop to the river', async () => {
+  const { page, done } = await open(devices['iPhone 13']);
+  const settle = () => page.waitForFunction(() => document.querySelectorAll('#focus-stage .fstage').length === 1 && !document.getAnimations().length);
+  const card = async (r, s) => { await page.locator(`.frank[data-r="${r}"]`).tap(); await page.locator(`.fsuit[data-s="${s}"]`).tap(); };
+  await page.click('#btn-focus');
+  // Preflop: 2 arc taps + 3 card taps + villain
+  await tapArc(page, 'Action folds to Hero');
+  await tapArc(page, 'BTN');
+  await page.locator('.frank[data-r="A"]').tap();
+  await page.locator('.frank[data-r="J"]').tap();
+  await page.locator('.fso button:text("Suited")').tap();
+  await settle();
+  await tapArc(page, 'Calling Station, Fish');
+  assert.match(await centre(page), /Raise to 3bb/);
+  assert.match(await page.textContent('#focus-cards'), /AJs/); // suits not asked yet
+  await tapArc(page, 'Villain calls');
+  assert.match(await centre(page), /See the flop/);
+  assert.deepEqual(await arcLabels(page), ['Deal the flop']);
+  await tapArc(page, 'Deal the flop');
+  // Flop: three board cards, then the suits of AJ (suited = one tap)
+  assert.match(await page.textContent('.fpick-title'), /Flop cards/);
+  await card('K', 'd'); await card('7', 'c'); await card('2', 's');
+  await settle();
+  assert.equal(await page.textContent('#focus-ask'), 'Tap your suits');
+  // no A or J is on the board, so every suit is possible
+  for (const x of ['s', 'h', 'd', 'c']) assert.equal(await page.locator(`.fsuit[data-s="${x}"]`).isDisabled(), false);
+  await page.locator('.fsuit[data-s="h"]').tap();
+  await settle();
+  assert.match(await page.textContent('#fchip-chart'), /Postflop/);
+  assert.match(await page.textContent('#focus-cards'), /A♥J♥K♦7♣2♠/);
+  assert.equal(await page.textContent('#focus-ask'), 'Are you in position?');
+  await tapArc(page, 'IP');
+  assert.match(await centre(page), /Check back/); // dry board, nothing, vs a calling station
+  assert.deepEqual(await arcLabels(page), ['Deal the turn']);
+  // Turn: one card; IP is remembered
+  await tapArc(page, 'Deal the turn');
+  await card('J', 'd');
+  await settle();
+  assert.match(await centre(page), /Check, give up/); // middle pair, no draw
+  await tapArc(page, 'Deal the river');
+  await card('3', 'h');
+  await settle();
+  assert.match(await centre(page), /Check; call small bets only/); // weak pair on the river
+  assert.equal(await page.textContent('#focus-ask'), 'Done. Next hand?');
+  assert.equal(await page.locator(`${stage} .farc`).count(), 0);
+  // Back steps through the streets, then Next hand returns to the preflop chart
+  await page.locator('#focus-back').tap();
+  await settle();
+  assert.match(await centre(page), /Check, give up/); // back on the turn's play
+  assert.deepEqual(await arcLabels(page), ['Deal the river']);
+  await page.locator('#focus-next').tap();
+  await settle();
+  assert.match(await page.textContent('#fchip-chart'), /Preflop/);
+  assert.deepEqual(await arcLabels(page), ['Action folds to Hero', 'Villain opens, action on Hero']);
+  assert.equal(await page.isHidden('#focus-cards'), true);
+  // a folded hand ends there: no "Deal the flop"
+  await tapArc(page, 'Action folds to Hero');
+  await tapArc(page, 'Early');
+  await page.locator('.frank[data-r="7"]').tap();
+  await page.locator('.frank[data-r="2"]').tap();
+  await page.locator('.fso button:text("Offsuit")').tap();
+  await settle();
+  assert.match(await centre(page), /Fold/);
+  assert.equal(await page.textContent('#focus-ask'), 'Done. Next hand?');
   await done();
 });

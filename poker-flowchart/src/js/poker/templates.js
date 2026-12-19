@@ -32,7 +32,7 @@ export function preflopChart() {
   const responses = (parent) => {
     make(parent, 'Villain reraises', 'action', A('3-Bet'), '4-bet QQ+, AK; call JJ-99, AQs in position; fold the rest',
       'Against Nits, fold everything but QQ+ and AK. Against Maniacs, call wider and 4-bet more.');
-    make(parent, 'Villain calls', 'note', A('Call'), 'See the flop: use the Flop chart', 'Open the "Flop: I raised preflop" chart.');
+    make(parent, 'Villain calls', 'note', A('Call'), 'See the flop', 'In Focus mode, tap "Deal the flop". Otherwise open the Postflop chart.');
     make(parent, 'Villain goes all-in', 'action', A('All-in'), 'Call QQ+, AK; fold the rest', 'Call wider (TT+, AQ+) against a Maniac.');
   };
   const root = make(null, 'Preflop: new hand', 'situation', null, '',
@@ -70,8 +70,8 @@ export function preflopChart() {
   responses(make(btnV, 'Nit / Rock in blinds', 'action', V('Nit, Rock'), 'Raise to 2bb with your whole range', 'Steal relentlessly; fold to their 3-bets unless strong.'));
   responses(make(btnV, 'Calling Station in blinds', 'action', V('Calling Station, Fish'), 'Raise to 3bb, value-heavy',
     'They call too much: size up with value hands, cut pure bluffs and trashy offsuit hands.'));
-  make(btnV, 'Maniac / LAG in blinds', 'action', V('Maniac, LAG'), 'Raise to 2.5bb; 4-bet QQ+/AK for value',
-    'Don\'t over-fold to 3-bets; call 3-bets in position with strong broadways and pairs.');
+  responses(make(btnV, 'Maniac / LAG in blinds', 'action', V('Maniac, LAG'), 'Raise to 2.5bb; 4-bet QQ+/AK for value',
+    'Don\'t over-fold to 3-bets; call 3-bets in position with strong broadways and pairs.'));
   responses(make(btnV, 'Unknown / TAG', 'action', V('any'), 'Raise to 2.5bb'));
   make(btn, 'Fold', 'action', C('any'), 'Fold');
 
@@ -110,7 +110,7 @@ export function preflopChart() {
 }
 
 export function postflopChart() {
-  const { make, done } = builder('Flop: I raised preflop, one caller');
+  const { make, done } = builder('Postflop: I raised preflop, one caller');
   const root = make(null, 'Single-raised pot, heads-up', 'situation', null, '',
     'You raised preflop and one player called. Enter your cards, the board and both positions.');
   const flop = make(root, 'Flop: first to bet?', 'decision', ST('Flop'), '', 'Your c-bet plan depends on position, texture and your hand.');
@@ -158,6 +158,17 @@ export function postflopChart() {
   make(turnDraw, 'Out of position', 'action', R('OOP'), 'Check-call if the price is right');
   make(turn, 'Nothing', 'action', M('any'), 'Check, give up');
 
+  // ---------- River ----------
+  const river = make(root, 'River: last decision', 'decision', ST('River'), '', 'No more cards to come. Bet good hands for value, check the rest, bluff only good spots.');
+  make(river, 'Very strong', 'action', M('Two pair+'), 'Bet 66-75% for value', 'Charge everything that called the turn.');
+  const riverTp = make(river, 'One good pair', 'decision', M('Top pair+'), '', '');
+  make(riverTp, 'Scary river', 'action', B('Flush possible'), 'Check; call one reasonable bet', 'Missed flush draws often bluff here, but many hands beat you now.');
+  make(riverTp, 'Safe river', 'action', B('any'), 'Bet 33-50% (thin value)', 'Worse pairs will call a small bet.');
+  make(river, 'Weak pair', 'action', M('Weak pair'), 'Check; call small bets only', 'Showdown value. Don\'t turn it into a bluff.');
+  const missed = make(river, 'Missed / nothing', 'decision', M('any'), '', '');
+  make(missed, 'Villain never folds', 'action', V('Calling Station, Fish'), 'Check, give up', 'Never bluff a calling station.');
+  make(missed, 'Anyone else', 'action', V('any'), 'Bluff 66% on a scare card, otherwise give up');
+
   return done(root);
 }
 
@@ -169,6 +180,6 @@ export function blankChart() {
 
 export const TEMPLATES = {
   preflop: { label: 'Preflop 6-max (100bb)', make: preflopChart },
-  postflop: { label: 'Flop plan (single-raised pot)', make: postflopChart },
+  postflop: { label: 'Postflop plan: flop, turn, river', make: postflopChart },
   blank: { label: 'Blank chart', make: blankChart },
 };

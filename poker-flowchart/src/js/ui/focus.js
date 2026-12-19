@@ -5,7 +5,7 @@ import { app, scoredChildren } from '../app.js';
 import {
   conditionLabel, handFacts, POSITIONS, POSITION_GROUPS, VILLAINS, VILLAIN_NAMES, VILLAIN_GROUPS,
 } from '../poker/conditions.js';
-import { RANKS, parseCards } from '../poker/cards.js';
+import { RANKS, parseCards, handCode } from '../poker/cards.js';
 import { $, el, button, openModal, closeModal, cardChips } from './dom.js';
 
 const SESSION_KEY = 'pf-focus-session';
@@ -23,13 +23,33 @@ let stops = [];        // where the user made a choice: [{ path, ctx }] for Back
 let override = null;   // a card step the user asked for (edit cards, add the turn)
 let pick = null;       // card entry in progress
 let current = null;    // the view on screen
+let handChart = null;  // the chart each new hand starts in (usually preflop)
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const ctx = () => app.play.ctx;
 const cur = () => app.play.path[app.play.path.length - 1];
-const snapshot = () => ({ path: app.play.path.slice(), ctx: { ...ctx() } });
+const snapshot = () => ({ chartId: app.state.activeId, path: app.play.path.slice(), ctx: { ...ctx() } });
 const chartUses = (types) => Object.values(app.chart.nodes).some((n) => types.includes(n.condition.type));
-const streetBranch = (s) => Object.values(app.chart.nodes).some((n) => n.condition.type === 'street' && n.condition.value.toLowerCase().includes(s));
+const STREET_AFTER = { 0: 'flop', 3: 'turn', 4: 'river' };
+const ENDS_HAND = /^(fold|all-in|shove)\b/i;
+
+/** The chart that plays a street: this one if it branches on it, otherwise another saved chart that does. */
+function chartFor(street) {
+  const plays = (c) => Object.values(c.nodes).some((n) => (n.condition.type === 'street' && n.condition.value.toLowerCase().includes(street))
+    || (street === 'flop' && (n.condition.type === 'board' || n.condition.type === 'made')));
+  if (plays(app.chart)) return app.state.activeId;
+  const other = Object.values(app.state.charts).find((c) => c.id !== app.state.activeId && plays(c));
+  return other ? other.id : null;
+}
+
+/** "Deal the flop / turn / river" when this line of the chart is done but the hand isn't. */
+function continueOptions(node, board) {
+  const street = STREET_AFTER[board.length];
+  if (!street) return [];
+  if (ENDS_HAND.test((node.recommendation || node.title || '').trim())) return [];
+  const chartId = chartFor(street);
+  return chartId ? [{ special: street, chartId, label: `Deal the ${street}` }] : [];
+}
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------- session (villain + stack stay set between hands and app restarts) ---------- */
@@ -38,10 +58,11 @@ function loadSession() {
     const s = JSON.parse(localStorage.getItem(SESSION_KEY) || '{}');
     if (s.villain && !ctx().villain) ctx().villain = s.villain;
     if (s.stack) ctx().stack = s.stack;
-  } catch (e) { /* ignore */ }
+    return s;
+  } catch (e) { return {}; }
 }
 function saveSession() {
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ villain: ctx().villain, stack: ctx().stack })); } catch (e) { /* ignore */ }
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ villain: ctx().villain, stack: ctx().stack, chart: handChart })); } catch (e) { /* ignore */ }
 }
 
 /* ---------- walking the chart ---------- */
@@ -67,6 +88,9 @@ function remember(cond) {
   } else if (cond.type === 'villain') {
     const v = fromGroup(VILLAIN_GROUPS, VILLAINS);
     if (v) { ctx().villain = v; saveSession(); }
+  } else if (cond.type === 'relpos') {
+    if (first === 'ip' || first === 'in position') ctx().relpos = 'IP';
+    if (first === 'oop' || first === 'out of position') ctx().relpos = 'OOP';
   }
 }
 
@@ -76,14 +100,14 @@ function view() {
   if (override) return { kind: 'cards', node, ...override };
   const facts = handFacts(ctx());
   const board = parseCards(ctx().board) || [];
+  // Preflop we only asked for ranks; once there's a board, the real suits matter.
+  if (ctx().suitsGuessed && board.length >= 3) return { kind: 'cards', node, target: 'suits', count: 2 };
   const sc = scoredChildren(chart, node.id, ctx());
   const kids = sc.list.map((k) => ({ ...k, node: chart.nodes[k.id] }));
 
   if (!kids.length) {
-    const extra = [];
-    if (facts.board && board.length === 3 && streetBranch('turn')) extra.push({ special: 'turn', label: '+ Turn card' });
-    if (facts.board && board.length === 4 && streetBranch('river')) extra.push({ special: 'river', label: '+ River card' });
-    return { kind: 'choose', node, options: extra, ask: extra.length ? 'Next card?' : 'Done. Next hand?' };
+    const extra = continueOptions(node, board);
+    return { kind: 'choose', node, options: extra, ask: extra.length ? 'Hand still going?' : 'Done. Next hand?' };
   }
   let need = sc.needs ? kids.find((k) => k.auto && k.match === null).node.condition.type : null;
   const options = kids.filter((k) => k.match !== false);
@@ -94,8 +118,13 @@ function view() {
   if (BOARD_TYPES.includes(need)) {
     return { kind: 'cards', node, target: 'board', count: board.length < 3 ? 3 - board.length : 1 };
   }
+  // You've made a play and the branches are only what the villain might do, none of them a call:
+  // the villain can also just call, so offer the next card too.
+  if (!need && node.recommendation && kids.every((k) => !k.auto) && !kids.some((k) => /call/i.test(k.node.condition.value || ''))) {
+    options.push(...continueOptions(node, board));
+  }
   if (!options.length) return { kind: 'choose', node, options: [], ask: 'No branch fits this hand.' };
-  const type = need || options[0].node.condition.type;
+  const type = need || (options[0].node ? options[0].node.condition.type : 'action');
   return { kind: 'choose', node, options, ask: ASK[type] || 'Choose one' };
 }
 
@@ -113,7 +142,7 @@ function optionLabel(o) {
 /* ---------- actions ---------- */
 function choose(o, origin) {
   if (o.special) {
-    override = { target: 'board', count: 1, restart: true };
+    override = { target: 'board', count: o.special === 'flop' ? 3 : 1, restart: true, chartId: o.chartId };
     show(origin, 'forward');
     return;
   }
@@ -124,20 +153,26 @@ function choose(o, origin) {
   show(origin, 'forward');
 }
 
-function finishCards(cards) {
+function finishCards(cards, guessed = false) {
   const v = current;
   stops.push(snapshot());
-  if (v.target === 'cards') ctx().cards = cards.join(' ');
-  else ctx().board = [...(parseCards(ctx().board) || []), ...cards].join(' ');
-  if (v.restart) app.play.path = [app.chart.rootId];
+  if (v.target === 'cards' || v.target === 'suits') {
+    ctx().cards = cards.join(' ');
+    ctx().suitsGuessed = v.target === 'cards' && guessed;
+  } else {
+    ctx().board = [...(parseCards(ctx().board) || []), ...cards].join(' ');
+  }
+  if (v.chartId && v.chartId !== app.state.activeId) app.switchChart(v.chartId);
+  if (v.restart || v.chartId) app.play.path = [app.chart.rootId];
   override = null;
-  settle();
+  if (!(ctx().suitsGuessed && (parseCards(ctx().board) || []).length >= 3)) settle(); // else: ask the suits first
   show(null, 'forward');
 }
 
 function back() {
   const s = stops.pop();
   if (!s) return false;
+  if (s.chartId !== app.state.activeId && app.state.charts[s.chartId]) app.switchChart(s.chartId);
   app.play.path = s.path;
   Object.assign(ctx(), s.ctx);
   override = null;
@@ -146,7 +181,8 @@ function back() {
 }
 
 function nextHand() {
-  Object.assign(ctx(), { cards: '', board: '', position: '', villainPosition: '' });
+  if (handChart && handChart !== app.state.activeId && app.state.charts[handChart]) app.switchChart(handChart);
+  Object.assign(ctx(), { cards: '', board: '', position: '', villainPosition: '', relpos: '', suitsGuessed: false });
   app.play.path = [app.chart.rootId];
   stops = [];
   override = null;
@@ -229,9 +265,12 @@ function buildList(v, wrap) {
 }
 
 function buildCards(v) {
+  if (v.target === 'suits') return buildSuits();
   const wrap = el('div', 'fstage fstage-cards');
   const usesSuits = v.target === 'board' || chartUses(BOARD_TYPES);
-  const used = new Set([...(parseCards(ctx().board) || []), ...(v.target === 'board' ? parseCards(ctx().cards) || [] : [])]);
+  // Hero's suits aren't known yet if we only asked for ranks, so they don't block board cards.
+  const heroKnown = v.target === 'board' && !ctx().suitsGuessed;
+  const used = new Set([...(parseCards(ctx().board) || []), ...(heroKnown ? parseCards(ctx().cards) || [] : [])]);
   pick = { cards: [], rank: null, ranks: [] };
 
   const head = el('div', 'fpick-head');
@@ -274,7 +313,7 @@ function buildCards(v) {
     const b = button(r, 'frank', () => {
       if (usesSuits) { pick.rank = r; refresh(); return; }
       pick.ranks.push(r);
-      if (pick.ranks.length === 2 && pick.ranks[0] === pick.ranks[1]) finishCards([r + 's', r + 'h']);
+      if (pick.ranks.length === 2 && pick.ranks[0] === pick.ranks[1]) finishCards([r + 's', r + 'h'], true);
       else refresh();
     });
     b.dataset.r = r;
@@ -293,15 +332,60 @@ function buildCards(v) {
     b.setAttribute('aria-label', { s: 'Spades', h: 'Hearts', d: 'Diamonds', c: 'Clubs' }[s]);
     suits.appendChild(b);
   }
-  so.appendChild(button('Suited', 'fbig', () => finishCards([pick.ranks[0] + 's', pick.ranks[1] + 's'])));
-  so.appendChild(button('Offsuit', 'fbig', () => finishCards([pick.ranks[0] + 's', pick.ranks[1] + 'h'])));
+  so.appendChild(button('Suited', 'fbig', () => finishCards([pick.ranks[0] + 's', pick.ranks[1] + 's'], true)));
+  so.appendChild(button('Offsuit', 'fbig', () => finishCards([pick.ranks[0] + 's', pick.ranks[1] + 'h'], true)));
+  refresh();
+  return wrap;
+}
+
+/** After the flop: which suits are your two cards? One tap if suited, two otherwise. */
+function buildSuits() {
+  const wrap = el('div', 'fstage fstage-cards');
+  const hole = parseCards(ctx().cards);
+  const board = new Set(parseCards(ctx().board) || []);
+  const [r1, r2] = [hole[0][0], hole[1][0]];
+  const suited = hole[0][1] === hole[1][1];
+  const chosen = [];
+  const head = el('div', 'fpick-head');
+  const hint = el('div', 'fpick-title');
+  const slots = el('div', 'fslots');
+  head.appendChild(hint);
+  head.appendChild(slots);
+  wrap.appendChild(head);
+  const row = el('div', 'fsuits');
+  wrap.appendChild(row);
+  const sym = (s) => SUITS.find((x) => x[0] === s)[1];
+  const refresh = () => {
+    hint.textContent = suited ? `Your ${r1}${r2} suited: which suit?` : `Suit of your ${chosen.length ? r2 : r1}?`;
+    slots.innerHTML = '';
+    [r1, r2].forEach((r, i) => {
+      const s = suited ? chosen[0] : chosen[i];
+      slots.appendChild(el('div', 'fslot' + (s ? ' filled suit-' + s : ''), r + (s ? sym(s) : '')));
+    });
+    row.querySelectorAll('button').forEach((b) => {
+      const s = b.dataset.s;
+      b.disabled = suited ? board.has(r1 + s) || board.has(r2 + s)
+        : board.has((chosen.length ? r2 : r1) + s) || (chosen.length === 1 && chosen[0] === s);
+    });
+  };
+  for (const [s, symbol] of SUITS) {
+    const b = button(symbol, 'fsuit suit-' + s, () => {
+      if (suited) { finishCards([r1 + s, r2 + s]); return; }
+      chosen.push(s);
+      if (chosen.length === 2) finishCards([r1 + chosen[0], r2 + chosen[1]]);
+      else refresh();
+    });
+    b.dataset.s = s;
+    b.setAttribute('aria-label', { s: 'Spades', h: 'Hearts', d: 'Diamonds', c: 'Clubs' }[s]);
+    row.appendChild(b);
+  }
   refresh();
   return wrap;
 }
 
 function chrome(v) {
   const c = ctx();
-  $('focus-ask').textContent = v.kind === 'cards' ? (v.target === 'cards' ? 'Tap your two cards' : 'Tap the board cards') : v.ask;
+  $('focus-ask').textContent = v.kind === 'cards' ? { cards: 'Tap your two cards', board: 'Tap the board cards', suits: 'Tap your suits' }[v.target] : v.ask;
   $('fchip-villain').textContent = c.villain ? 'vs ' + c.villain : 'Villain: not set';
   $('fchip-stack').textContent = (c.stack || '100') + 'bb';
   $('fchip-chart').textContent = app.chart.name;
@@ -309,7 +393,8 @@ function chrome(v) {
   strip.innerHTML = '';
   const hole = parseCards(c.cards), board = parseCards(c.board);
   if (c.position) strip.appendChild(el('span', 'fpos', c.position));
-  if (hole && hole.length) strip.appendChild(cardChips(hole));
+  if (hole && hole.length === 2 && c.suitsGuessed) strip.appendChild(el('span', 'fcode', handCode(hole)));
+  else if (hole && hole.length) strip.appendChild(cardChips(hole));
   if (board && board.length) strip.appendChild(cardChips(board));
   strip.hidden = !strip.childElementCount;
   // the last few steps, so it's clear how you got here
@@ -359,18 +444,27 @@ function openSettings() {
   section('Your stack (bb)', ['10', '15', '20', '30', '40', '60', '100', '150', '200'].map((s) => [s, s]), (v) => String(ctx().stack) === v, (v) => { ctx().stack = v; saveSession(); });
   section('Chart', Object.values(app.state.charts).map((c) => [c.id, c.name]), (v) => v === app.state.activeId, (v) => {
     if (v !== app.state.activeId) app.switchChart(v);
+    handChart = v;
+    saveSession();
   });
   box.querySelectorAll('.fbig').forEach((b) => { b.title = VILLAIN_NAMES[b.textContent] || ''; });
   openModal('modal-focus');
 }
 
 /* ---------- open / close ---------- */
-export function openFocus() {
+export function openFocus(resume = false) {
   isOpen = true;
   $('focus').hidden = false;
   document.body.classList.add('focus-open');
   try { localStorage.setItem(OPEN_KEY, '1'); } catch (e) { /* ignore */ }
-  loadSession();
+  const session = loadSession();
+  // Reopening the app mid-session: start from the chart hands begin in, not a later street's chart.
+  if (resume === true && session.chart && session.chart !== app.state.activeId && app.state.charts[session.chart]) {
+    app.switchChart(session.chart);
+    Object.assign(ctx(), { cards: '', board: '', relpos: '', suitsGuessed: false });
+  }
+  handChart = app.state.activeId;
+  saveSession();
   stops = [];
   override = null;
   if (!app.play.path.length || !app.chart.nodes[app.play.path[0]]) app.play.path = [app.chart.rootId];
@@ -398,8 +492,8 @@ export function focusBack() {
 export const focusWasOpen = () => { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch (e) { return false; } };
 
 export function initFocus() {
-  $('btn-focus').addEventListener('click', openFocus);
-  $('p-focus').addEventListener('click', openFocus);
+  $('btn-focus').addEventListener('click', () => openFocus());
+  $('p-focus').addEventListener('click', () => openFocus());
   $('focus-exit').addEventListener('click', closeFocus);
   $('focus-back').addEventListener('click', back);
   $('focus-next').addEventListener('click', nextHand);

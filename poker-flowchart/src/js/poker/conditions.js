@@ -158,8 +158,10 @@ export function conditionMatches(cond, ctx, facts = handFacts(ctx)) {
       return clauses.some((c) => c.every((v) => v === 'any' || expandGroup(VILLAIN_GROUPS, v).includes(me)));
     }
     case 'relpos': {
-      if (!ctx.position || !ctx.villainPosition || ctx.position === ctx.villainPosition) return null;
-      const ip = POSTFLOP_ORDER.indexOf(ctx.position) > POSTFLOP_ORDER.indexOf(ctx.villainPosition);
+      let ip;
+      if (ctx.relpos === 'IP' || ctx.relpos === 'OOP') ip = ctx.relpos === 'IP'; // answered directly
+      else if (!ctx.position || !ctx.villainPosition || ctx.position === ctx.villainPosition) return null;
+      else ip = POSTFLOP_ORDER.indexOf(ctx.position) > POSTFLOP_ORDER.indexOf(ctx.villainPosition);
       const mine = ip ? ['ip', 'in position'] : ['oop', 'out of position'];
       return clauses.some((c) => c.every((v) => v === 'any' || mine.includes(v)));
     }
